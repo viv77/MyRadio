@@ -14,8 +14,9 @@
     .mark-wrap { position:relative; width:100%; height:48px; margin:0 auto 8px; }
     .mark-wrap .mark { margin:0 auto; }
     .mark-wrap #settingsButton { position:absolute; left:calc(50% + 36px); top:9px; }
+    .mark-wrap #crossfadeButton { position:absolute; right:calc(50% + 36px); top:9px; width:30px; height:30px; padding:0; font-size:10px; }
     .brand-row { position:relative; display:flex; align-items:center; justify-content:center; width:100%; min-height:48px; }
-    .brand-actions { position:absolute; left:calc((100% - 288px)/2 + 8px); top:0; width:38px; height:215px; z-index:5; pointer-events:none; }
+    .brand-actions { position:absolute; left:calc((100% - 288px)/2 + 8px); top:0; width:82px; height:215px; z-index:5; pointer-events:none; }
     .brand-actions > button { pointer-events:auto; }
     .brand-actions > button { position:absolute; left:0; }
     #updateButton { top:5px; }
@@ -23,6 +24,8 @@
     .shuffle-action { top:91px; }
     .auto-skip-action { top:177px; background:#a18bff; color:#101626; border-color:#a18bff; font-size:17px; font-weight:850; padding:0; }
     .auto-skip-action:hover { background:#b7a7ff; }
+    .crossfade-action { background:#26324d; color:#dce5ff; border-color:#7180a2; font-size:10px; font-weight:850; padding:0; }
+    .crossfade-action.active { background:#a18bff; color:#101626; border-color:#a18bff; box-shadow:0 0 0 2px #a18bff30; }
     .auto-skip-popup { position:absolute; left:calc((100% - 288px)/2 - 8px); top:calc(50% + 74px); z-index:20; width:190px; padding:10px; border:1px solid #536080; border-radius:15px; background:#202a43; box-shadow:0 12px 32px #0009; display:none; }
     .auto-skip-popup.open { display:block; }
     .auto-skip-options { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
@@ -48,7 +51,7 @@
     .shuffle-action.is-shuffling { background:#cfd8ff; box-shadow:0 0 0 3px #a18bff55; }
     @keyframes shuffleTurn { from { transform:rotate(0deg) scale(1); } to { transform:rotate(360deg) scale(1.08); } }
     @media (max-width:420px) {
-      .brand-actions { left:calc((100% - 288px)/2 + 8px); width:36px; height:216px; }
+      .brand-actions { left:calc((100% - 288px)/2 + 8px); width:80px; height:216px; }
       .header-action { width:36px; height:36px; }
       #updateButton { top:6px; }
       .update-count { top:44px; width:36px; }
@@ -116,6 +119,7 @@
           <path d="M8 20v8M16 13v22M24 7v34M32 15v18M40 20v8" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
         </svg>
       </div>
+      <button id="crossfadeButton" class="header-action crossfade-action" type="button" aria-label="Continuous playback OFF" title="Continuous playback OFF" aria-pressed="false">C</button>
       <button id="settingsButton" type="button" aria-label="Settings" title="Settings">⚙</button>
     </div>
     <div class="play-mode-toggle" role="group" aria-label="Playback collection">
@@ -255,7 +259,15 @@ async function getDeviceName() {
 
   return "Unknown device";
 }
-  const player = document.getElementById("player");
+  let player = document.getElementById("player");
+  let standbyPlayer = new Audio();
+  standbyPlayer.preload = "auto";
+  standbyPlayer.volume = 0;
+  let masterVolume = 0.8;
+  let crossfadeEnabled = false;
+  let crossfadeState = null;
+  let crossfadeFrame = 0;
+  const CROSSFADE_SECONDS = 1.0;
 
 // Keep the side controls aligned to the actual player geometry on both laptop and mobile.
 function alignSideControls() {
@@ -371,6 +383,7 @@ autoSkipOptions.forEach(option => {
       deferAutoSkipForSongId = null;
     }
 
+    if (nextChoice !== "full" && crossfadeState) cancelCrossfade();
     autoSkipChoice = nextChoice;
     autoSkipTriggered = false;
     try { localStorage.setItem("myradio_auto_skip", autoSkipChoice); } catch (error) {}
@@ -390,12 +403,21 @@ const songTitle = document.getElementById("songTitle");
 const volumeControl = document.getElementById("volume");
 let savedVolume = null;
 try { savedVolume = localStorage.getItem("myradio_volume"); } catch (error) {}
-player.volume = savedVolume === null ? 0.8 : Math.max(0, Math.min(1, Number(savedVolume)));
-volumeControl.value = String(player.volume);
+masterVolume = savedVolume === null ? 0.8 : Math.max(0, Math.min(1, Number(savedVolume)));
+player.volume = masterVolume;
+volumeControl.value = String(masterVolume);
 
 function applyVolume() {
   const level = Math.max(0, Math.min(1, Number(volumeControl.value)));
-  player.volume = level;
+  masterVolume = level;
+  if (crossfadeState) {
+    const angle = crossfadeState.progress * Math.PI / 2;
+    player.volume = masterVolume * Math.cos(angle);
+    standbyPlayer.volume = masterVolume * Math.sin(angle);
+  } else {
+    player.volume = masterVolume;
+    standbyPlayer.volume = 0;
+  }
   player.muted = level === 0;
   volumeControl.style.setProperty("--volume-fill", `${level * 100}%`);
   try { localStorage.setItem("myradio_volume", String(level)); } catch (error) {}
@@ -403,6 +425,27 @@ function applyVolume() {
 applyVolume();
 volumeControl.addEventListener("input", applyVolume);
 volumeControl.addEventListener("change", applyVolume);
+
+const crossfadeButton = document.getElementById("crossfadeButton");
+try { crossfadeEnabled = localStorage.getItem("myradio_crossfade_enabled") === "true"; } catch (error) {}
+function refreshCrossfadeButton() {
+  crossfadeButton.classList.toggle("active", crossfadeEnabled);
+  crossfadeButton.setAttribute("aria-pressed", String(crossfadeEnabled));
+  crossfadeButton.setAttribute("aria-label", `Continuous playback ${crossfadeEnabled ? "ON" : "OFF"}`);
+  crossfadeButton.title = `Continuous playback ${crossfadeEnabled ? "ON" : "OFF"} (1-second overlap)`;
+}
+refreshCrossfadeButton();
+crossfadeButton.addEventListener("click", () => {
+  crossfadeEnabled = !crossfadeEnabled;
+  try { localStorage.setItem("myradio_crossfade_enabled", String(crossfadeEnabled)); } catch (error) {}
+  if (!crossfadeEnabled) {
+    cancelCrossfade();
+    if (!crossfadeState) { standbyPlayer.pause(); standbyPlayer.removeAttribute("src"); standbyPlayer.load(); }
+  } else {
+    preloadNextSong();
+  }
+  refreshCrossfadeButton();
+});
 
 let songs = [];
 let remaining = [];
@@ -624,6 +667,7 @@ function getAvailableFavouriteSongs() {
 }
 
 function playFavourites() {
+  cancelCrossfade();
   if (!favouriteStorageReady || !favouriteSongs.length) {
     setFavouriteSettingsStatus("There are no saved Favourite songs yet.");
     return;
@@ -1031,12 +1075,14 @@ if (
 }
 
 
-function playNext() {
+function playNext(options = {}) {
+  const targetPlayer = options.targetPlayer || player;
+  const isCrossfade = options.crossfade === true;
   if (playbackMode === "favourites") {
     if (favouriteHistoryIndex < favouriteHistory.length - 1) {
       favouriteHistoryIndex++;
       currentSong = favouriteHistory[favouriteHistoryIndex];
-      playSong(currentSong);
+      playSong(currentSong, targetPlayer, isCrossfade);
       return;
     }
 
@@ -1047,7 +1093,7 @@ function playNext() {
       favouriteHistory = [];
       favouriteHistoryIndex = -1;
       setFavouriteSettingsStatus("No playable Favourite songs remain. Returning to the full collection.");
-      playNext();
+      playNext(options);
       return;
     }
     if (!favouriteRemaining.length) {
@@ -1059,7 +1105,7 @@ function playNext() {
     currentSong = favouriteRemaining.pop();
     if (!currentSong) return;
     addToFavouriteHistory(currentSong);
-    playSong(currentSong);
+    playSong(currentSong, targetPlayer, isCrossfade);
     return;
   }
 
@@ -1068,7 +1114,7 @@ function playNext() {
     historyIndex++;
     currentSong = songHistory[historyIndex];
     saveQueue();
-    playSong(currentSong);
+    playSong(currentSong, targetPlayer, isCrossfade);
     return;
   }
 
@@ -1090,60 +1136,205 @@ function playNext() {
 
   saveQueue();
 
-  playSong(currentSong);
+  playSong(currentSong, targetPlayer, isCrossfade);
 }
 
-function playSong(song) {
+function getNextSongCandidate() {
+  if (playbackMode === "favourites") {
+    if (favouriteHistoryIndex < favouriteHistory.length - 1) return favouriteHistory[favouriteHistoryIndex + 1] || null;
+    if (favouriteRemaining.length) return favouriteRemaining[favouriteRemaining.length - 1] || null;
+    const available = getAvailableFavouriteSongs().filter(song => !currentSong || String(song.id) !== String(currentSong.id));
+    return available.length ? available[Math.floor(Math.random() * available.length)] : null;
+  }
+  if (historyIndex < songHistory.length - 1) return songHistory[historyIndex + 1] || null;
+  if (remaining.length) return remaining[remaining.length - 1] || null;
+  const candidates = songs.filter(song => !currentSong || String(song.id) !== String(currentSong.id));
+  return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null;
+}
+
+function preloadNextSong() {
+  if (!crossfadeEnabled || crossfadeState) return;
+  const nextSong = getNextSongCandidate();
+  if (!nextSong || nextSong.id == null) return;
+  const nextUrl = `${API}/api/audio?id=${encodeURIComponent(nextSong.id)}&access=${encodeURIComponent(accessToken || "")}`;
+  if (standbyPlayer.src !== nextUrl) {
+    standbyPlayer.pause();
+    standbyPlayer.src = nextUrl;
+    standbyPlayer.load();
+  }
+  standbyPlayer.volume = 0;
+}
+
+function playSong(song, targetPlayer = player, isCrossfade = false) {
   if (!song || song.id == null) return;
+  if (!isCrossfade && crossfadeState) cancelCrossfade();
   const requestId = ++playbackRequestId;
   autoSkipTriggered = false;
-  songTitle.textContent = song.name.replace(/\.mp3$/i, "");
-  refreshFavouriteButton();
-
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: song.name.replace(/\.mp3$/i, ""),
-      artist: "MyRadio",
-      album: "मेरे पसंदीदा गाने"
-    });
+  if (!isCrossfade) {
+    songTitle.textContent = song.name.replace(/\.mp3$/i, "");
+    refreshFavouriteButton();
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: song.name.replace(/\.mp3$/i, ""),
+        artist: "MyRadio",
+        album: "मेरे पसंदीदा गाने"
+      });
+    }
+    targetPlayer.pause();
+    targetPlayer.volume = masterVolume;
+  } else {
+    targetPlayer.pause();
+    targetPlayer.volume = 0;
   }
-
-  // Replace the source only after invalidating any earlier pending play request.
-  player.pause();
-  player.src = `${API}/api/audio?id=${encodeURIComponent(song.id)}&access=${encodeURIComponent(accessToken || "")}`;
-  player.load();
-
-  const playAttempt = player.play();
+  const songUrl = `${API}/api/audio?id=${encodeURIComponent(song.id)}&access=${encodeURIComponent(accessToken || "")}`;
+  if (!isCrossfade || targetPlayer.src !== songUrl) {
+    targetPlayer.src = songUrl;
+    targetPlayer.load();
+  }
+  const playAttempt = targetPlayer.play();
   if (playAttempt && typeof playAttempt.then === "function") {
     playAttempt.then(() => {
       if (requestId === playbackRequestId) starting = false;
     }).catch(error => {
-      // A newer navigation may intentionally cancel this request.
       if (requestId !== playbackRequestId || error.name === "AbortError") return;
       console.error("Playback error:", error);
-      songTitle.textContent = song.name.replace(/\.mp3$/i, "");
+      if (!isCrossfade) songTitle.textContent = song.name.replace(/\.mp3$/i, "");
       starting = false;
+      if (isCrossfade) cancelCrossfade();
     });
   } else {
     starting = false;
   }
+  if (!isCrossfade) preloadNextSong();
 }
 
-player.addEventListener("ended", playNext);
-  
-let recoveryTimer = null;
-
-player.addEventListener("ended", () => {
-  if (recoveryTimer) {
-    clearTimeout(recoveryTimer);
-    recoveryTimer = null;
+function cancelCrossfade() {
+  if (!crossfadeState) return;
+  if (crossfadeFrame) cancelAnimationFrame(crossfadeFrame);
+  crossfadeFrame = 0;
+  const outgoing = crossfadeState.outgoing;
+  const incoming = crossfadeState.incoming;
+  outgoing.pause();
+  outgoing.volume = 0;
+  player = incoming;
+  standbyPlayer = outgoing;
+  player.volume = masterVolume;
+  standbyPlayer.volume = 0;
+  crossfadeState = null;
+  songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
+  refreshFavouriteButton();
+  if ("mediaSession" in navigator && currentSong) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: currentSong.name.replace(/\.mp3$/i, ""), artist: "MyRadio", album: "मेरे पसंदीदा गाने"
+    });
   }
-});
+}
+
+function beginCrossfade() {
+  if (!crossfadeEnabled || crossfadeState || player.paused || !Number.isFinite(player.duration)) return;
+  if (autoSkipChoice !== "full") return; // Partial-play modes intentionally skip without crossfade.
+  const remainingSeconds = player.duration - player.currentTime;
+  if (remainingSeconds > CROSSFADE_SECONDS || remainingSeconds <= 0) return;
+  if (standbyPlayer.readyState < 2) return;
+
+  const outgoing = player;
+  const incoming = standbyPlayer;
+  crossfadeState = { outgoing, incoming, progress: 0, startedAt: performance.now() };
+  playNext({ targetPlayer: incoming, crossfade: true });
+  crossfadeFrame = requestAnimationFrame(updateCrossfade);
+}
+
+function updateCrossfade(now) {
+  if (!crossfadeState) return;
+  const elapsed = Math.max(0, now - crossfadeState.startedAt);
+  const progress = Math.min(1, elapsed / (CROSSFADE_SECONDS * 1000));
+  crossfadeState.progress = progress;
+  const angle = progress * Math.PI / 2;
+  crossfadeState.outgoing.volume = masterVolume * Math.cos(angle);
+  crossfadeState.incoming.volume = masterVolume * Math.sin(angle);
+  if (progress >= 1) {
+    const oldPlayer = crossfadeState.outgoing;
+    const newPlayer = crossfadeState.incoming;
+    oldPlayer.pause();
+    oldPlayer.volume = 0;
+    player = newPlayer;
+    standbyPlayer = oldPlayer;
+    player.volume = masterVolume;
+    standbyPlayer.volume = 0;
+    crossfadeState = null;
+    crossfadeFrame = 0;
+    songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
+    refreshFavouriteButton();
+    preloadNextSong();
+    if ("mediaSession" in navigator && currentSong) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentSong.name.replace(/\.mp3$/i, ""), artist: "MyRadio", album: "मेरे पसंदीदा गाने"
+      });
+    }
+    return;
+  }
+  crossfadeFrame = requestAnimationFrame(updateCrossfade);
+}
+
+function handlePlayerEnded(audio) {
+  if (audio !== player) return;
+  if (crossfadeState) {
+    // If the outgoing file ends before the fade timer completes, finish the handover.
+    const oldPlayer = crossfadeState.outgoing;
+    const newPlayer = crossfadeState.incoming;
+    if (crossfadeFrame) cancelAnimationFrame(crossfadeFrame);
+    oldPlayer.pause();
+    player = newPlayer;
+    standbyPlayer = oldPlayer;
+    player.volume = masterVolume;
+    standbyPlayer.volume = 0;
+    crossfadeState = null;
+    crossfadeFrame = 0;
+    songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
+    refreshFavouriteButton();
+    preloadNextSong();
+    return;
+  }
+  playNext();
+}
+
+function attachAudioListeners(audio) {
+  audio.addEventListener("canplay", () => { if (audio === standbyPlayer) beginCrossfade(); });
+  audio.addEventListener("ended", () => handlePlayerEnded(audio));
+  audio.addEventListener("play", () => { if (audio === player) playPause.textContent = "Ⅱ"; });
+  audio.addEventListener("pause", () => { if (audio === player) playPause.textContent = "▶"; });
+  audio.addEventListener("loadedmetadata", () => { if (audio === player) duration.textContent = formatTime(audio.duration); });
+  audio.addEventListener("timeupdate", () => {
+    if (audio !== player) return;
+    currentTime.textContent = formatTime(audio.currentTime);
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      progress.value = (audio.currentTime / audio.duration) * 100;
+    }
+    if (!audio.paused && !audio.ended && currentSong && !autoSkipTriggered &&
+        autoSkipChoice !== "full" && deferAutoSkipForSongId !== String(currentSong.id)) {
+      const threshold = autoSkipThreshold();
+      if (Number.isFinite(threshold) && threshold < audio.duration && audio.currentTime >= threshold) {
+        autoSkipTriggered = true;
+        cancelCrossfade();
+        playNext();
+        return;
+      }
+    }
+    beginCrossfade();
+  });
+  audio.addEventListener("error", () => {
+    if (audio !== player) return;
+    console.error("Audio element error:", audio.error);
+    songTitle.textContent = "गाना चलाने में समस्या हुई।";
+    starting = false;
+  });
+}
+
+attachAudioListeners(player);
+attachAudioListeners(standbyPlayer);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && player.ended) {
-    playNext();
-  }
+  if (!document.hidden && player.ended) handlePlayerEnded(player);
 });
 
   
@@ -1154,10 +1345,12 @@ if ("mediaSession" in navigator) {
 
   navigator.mediaSession.setActionHandler("pause", () => {
     player.pause();
+    if (crossfadeState) standbyPlayer.pause();
   });
 
   navigator.mediaSession.setActionHandler("nexttrack", () => {
     if (songs.length) {
+      cancelCrossfade();
       player.pause();
       playNext();
     }
@@ -1343,49 +1536,29 @@ playPause.addEventListener("click", async () => {
     } else {
       try {
         await player.play();
+        if (crossfadeState) {
+          await standbyPlayer.play();
+          if (crossfadeState.pausedAt) {
+            crossfadeState.startedAt += performance.now() - crossfadeState.pausedAt;
+            crossfadeState.pausedAt = 0;
+            crossfadeFrame = requestAnimationFrame(updateCrossfade);
+          }
+        }
       } catch (error) {
         console.error("Play error:", error);
       }
     }
   } else {
     player.pause();
-  }
-});
-
-player.addEventListener("play", () => {
-  playPause.textContent = "Ⅱ";
-});
-
-player.addEventListener("pause", () => {
-  playPause.textContent = "▶";
-});
-
-player.addEventListener("loadedmetadata", () => {
-  duration.textContent = formatTime(player.duration);
-});
-
-player.addEventListener("timeupdate", () => {
-  currentTime.textContent = formatTime(player.currentTime);
-  if (Number.isFinite(player.duration) && player.duration > 0) {
-    progress.value = (player.currentTime / player.duration) * 100;
-  }
-
-  if (
-    !player.paused &&
-    !player.ended &&
-    currentSong &&
-    !autoSkipTriggered &&
-    autoSkipChoice !== "full" &&
-    deferAutoSkipForSongId !== String(currentSong.id)
-  ) {
-    const threshold = autoSkipThreshold();
-    // A fixed-minute choice longer than this song is ignored; natural end wins.
-    if (Number.isFinite(threshold) && threshold < player.duration && player.currentTime >= threshold) {
-      autoSkipTriggered = true;
-      playNext();
+    if (crossfadeState) {
+      standbyPlayer.pause();
+      if (crossfadeFrame) cancelAnimationFrame(crossfadeFrame);
+      crossfadeFrame = 0;
+      crossfadeState.pausedAt = performance.now();
     }
   }
 });
+
 
 progress.addEventListener("input", () => {
   if (Number.isFinite(player.duration) && player.duration > 0) {
@@ -1394,6 +1567,7 @@ progress.addEventListener("input", () => {
 });
 
 document.getElementById("previousButton").addEventListener("click", () => {
+  cancelCrossfade();
   if (playbackMode === "favourites") {
     if (favouriteHistoryIndex <= 0) return;
     favouriteHistoryIndex--;
@@ -1431,6 +1605,7 @@ document.getElementById("previousButton").addEventListener("click", () => {
 });
 
 document.getElementById("skipButton").addEventListener("click", () => {
+  cancelCrossfade();
   if (songs.length) {
     player.pause();
     playNext();
@@ -1441,6 +1616,7 @@ document.getElementById("exitButton").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
   player.pause();
+  standbyPlayer.pause();
 
   // Restore the original behaviour: close if Chrome permits it;
   // otherwise return to the previous page in this tab.
@@ -1448,15 +1624,6 @@ document.getElementById("exitButton").addEventListener("click", (event) => {
   window.setTimeout(() => {
     window.history.back();
   }, 300);
-});
-  player.addEventListener("error", () => {
-  console.error("Audio element error:", player.error);
-  songTitle.textContent = "गाना चलाने में समस्या हुई।";
-  starting = false;
-});
-
-player.addEventListener("play", () => {
-  starting = false;
 });
 
 // Favourite and Settings controls.
@@ -1468,6 +1635,7 @@ document.getElementById("settingsBackdrop").addEventListener("click", event => {
 });
 document.getElementById("playFavouritesButton").addEventListener("click", playFavourites);
 document.getElementById("playAllSongsButton").addEventListener("click", () => {
+  cancelCrossfade();
   if (playbackMode === "all") return;
   playbackMode = "all";
   refreshPlaybackModeButtons();
