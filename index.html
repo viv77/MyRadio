@@ -273,6 +273,39 @@ async function getDeviceName() {
   let crossfadeFrame = 0;
   const CROSSFADE_SECONDS = 1.0;
 
+  // Keep the screen awake while MyRadio is actively playing in the foreground.
+  // Android/Chrome automatically releases a screen wake lock when the page is hidden;
+  // it is requested again when the user returns to the still-playing radio.
+  let myRadioWakeLock = null;
+  let wakeLockRequestPending = false;
+
+  async function requestMyRadioWakeLock() {
+    if (!("wakeLock" in navigator) || document.hidden || player.paused || myRadioWakeLock || wakeLockRequestPending) return;
+    wakeLockRequestPending = true;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      myRadioWakeLock = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (myRadioWakeLock === sentinel) myRadioWakeLock = null;
+      }, { once: true });
+    } catch (error) {
+      // Unsupported devices, browser restrictions, or low-battery policies may deny the request.
+      console.warn("MyRadio screen wake lock could not be acquired:", error);
+    } finally {
+      wakeLockRequestPending = false;
+    }
+  }
+
+  async function releaseMyRadioWakeLock() {
+    const sentinel = myRadioWakeLock;
+    myRadioWakeLock = null;
+    if (sentinel) {
+      try { await sentinel.release(); }
+      catch (error) { console.warn("MyRadio screen wake lock release failed:", error); }
+    }
+  }
+
+
 // Keep the side controls aligned to the actual player geometry on both laptop and mobile.
 function alignSideControls() {
   const main = document.querySelector("main");
@@ -1316,8 +1349,17 @@ function handlePlayerEnded(audio) {
 function attachAudioListeners(audio) {
   audio.addEventListener("canplay", () => { if (audio === standbyPlayer) beginCrossfade(); });
   audio.addEventListener("ended", () => handlePlayerEnded(audio));
-  audio.addEventListener("play", () => { if (audio === player) playPause.textContent = "Ⅱ"; });
-  audio.addEventListener("pause", () => { if (audio === player) playPause.textContent = "▶"; });
+  audio.addEventListener("play", () => {
+    if (audio === player) {
+      playPause.textContent = "Ⅱ";
+      requestMyRadioWakeLock();
+    }
+  });
+  audio.addEventListener("pause", () => {
+    if (audio === player) playPause.textContent = "▶";
+    // During crossfade, keep the lock while either audio player is still playing.
+    if (player.paused && standbyPlayer.paused) releaseMyRadioWakeLock();
+  });
   audio.addEventListener("loadedmetadata", () => { if (audio === player) duration.textContent = formatTime(audio.duration); });
   audio.addEventListener("timeupdate", () => {
     if (audio !== player) return;
@@ -1349,7 +1391,15 @@ attachAudioListeners(player);
 attachAudioListeners(standbyPlayer);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && player.ended) handlePlayerEnded(player);
+  if (!document.hidden) {
+    if (player.ended) handlePlayerEnded(player);
+    if (!player.paused) requestMyRadioWakeLock();
+  }
+});
+
+// Release the screen lock whenever this page is being left or closed.
+window.addEventListener("pagehide", () => {
+  releaseMyRadioWakeLock();
 });
 
   
@@ -1632,6 +1682,7 @@ document.getElementById("exitButton").addEventListener("click", (event) => {
   event.stopPropagation();
   player.pause();
   standbyPlayer.pause();
+  releaseMyRadioWakeLock();
 
   // Restore the original behaviour: close if Chrome permits it;
   // otherwise return to the previous page in this tab.
