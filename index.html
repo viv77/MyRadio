@@ -263,6 +263,26 @@ async function getDeviceName() {
 
   return "Unknown device";
 }
+
+// Record exactly one OPEN event for this page load. This is independent of
+// catalogue caching, playback, Update, Reshuffle, and song changes.
+(async function recordMyRadioOpen() {
+  if (!accessToken) return;
+  try {
+    const deviceName = await getDeviceName();
+    const openUrl = new URL(`${API}/api/open`);
+    openUrl.searchParams.set("access", accessToken);
+    openUrl.searchParams.set("device", deviceName);
+    openUrl.searchParams.set("deviceId", deviceShortId);
+    const response = await fetch(openUrl.toString(), { method: "GET", cache: "no-store" });
+    if (!response.ok) {
+      console.warn("MyRadio OPEN event was not recorded:", response.status);
+    }
+  } catch (error) {
+    console.warn("MyRadio OPEN event could not be sent:", error);
+  }
+})();
+
   let player = document.getElementById("player");
   let standbyPlayer = new Audio();
   standbyPlayer.preload = "auto";
