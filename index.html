@@ -74,7 +74,13 @@
     .update-dots i:nth-child(4) { animation-delay:.36s; }
     .update-dots i:nth-child(5) { animation-delay:.48s; }
     @keyframes updateDot { 0%,60%,100% { opacity:.3; transform:translateY(0); } 30% { opacity:1; transform:translateY(-3px); } }
-    .subtitle { margin:18px 0 7px; font-size:1.28rem; font-weight:700; line-height:1.7; }
+    .dim-screen-button { width:44px; height:44px; margin:2px auto 0; padding:0; border:0; border-radius:50%; background:transparent; color:#ffffff; display:grid; place-items:center; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    .dim-screen-button svg { width:24px; height:24px; display:block; }
+    .dim-screen-button:focus-visible { outline:2px solid #a18bff; outline-offset:2px; }
+    #screenDimOverlay { position:fixed; inset:0; z-index:99999; width:100%; height:100%; margin:0; padding:0; border:0; border-radius:0; background:rgba(0,0,0,.96); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    #screenDimOverlay[hidden] { display:none !important; }
+    #screenDimOverlay:focus { outline:none; }
+    .subtitle { margin:8px 0 7px; font-size:1.28rem; font-weight:700; line-height:1.7; }
     .tagline { margin:0 0 34px; color:var(--muted); font-size:1rem; line-height:1.7; }
     .wait { margin:0; color:#fff; font-size:1.08rem; font-weight:650; line-height:1.7; }
     .pulse { display:inline-block; width:8px; height:8px; margin-right:9px; border-radius:50%; background:#a18bff; vertical-align:middle; }
@@ -150,6 +156,12 @@
       </div>
       <div class="brand-title"><h1>MyRadio</h1></div>
     </div>
+    <button id="dimScreenButton" class="dim-screen-button" type="button" aria-label="Dim screen" title="Dim screen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M19.2 4.8l-2.1 2.1M6.9 17.1l-2.1 2.1" />
+      </svg>
+    </button>
     <div id="autoSkipPopup" class="auto-skip-popup" role="dialog" aria-label="Choose Auto-Skip setting">
       <div class="auto-skip-options">
         <button class="auto-skip-option selected" type="button" data-value="full">F</button>
@@ -225,8 +237,26 @@
 
   <audio id="player" preload="none"></audio>
 </main>
+<button id="screenDimOverlay" type="button" aria-label="Screen dimmed. Touch anywhere to restore the display." title="Touch anywhere to restore the display" hidden></button>
   
 <script>
+// Manual screen dimming: the dark overlay affects only the display, never audio playback.
+const dimScreenButton = document.getElementById("dimScreenButton");
+const screenDimOverlay = document.getElementById("screenDimOverlay");
+dimScreenButton.addEventListener("click", () => {
+  screenDimOverlay.hidden = false;
+});
+screenDimOverlay.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  screenDimOverlay.hidden = true;
+});
+screenDimOverlay.addEventListener("keydown", event => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    screenDimOverlay.hidden = true;
+  }
+});
+
 const API = "https://myradio-service.vivek-thakar-nsk.workers.dev";
 const accessToken = new URLSearchParams(window.location.search).get("access");
   // Persistent browser installation ID
