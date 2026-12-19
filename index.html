@@ -255,13 +255,19 @@ function restoreDimmedScreen() {
     dimScreenButton.disabled = false;
     dimRestoreInProgress = false;
   }, 450);
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
 }
 
 dimScreenButton.addEventListener("click", () => {
   if (dimRestoreInProgress || !screenDimOverlay.hidden) return;
   screenDimOverlay.hidden = false;
-  // Deliberately stay out of Fullscreen API: keep Android navigation controls visible
-  // and avoid Chrome's system Fullscreen notification.
+  // Best-effort fullscreen: supported Android Chrome versions hide browser controls.
+  // Android system navigation controls and other OS overlays remain outside webpage control.
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  }
 });
 
 screenDimOverlay.addEventListener("pointerdown", event => {
