@@ -243,17 +243,50 @@
 // Manual screen dimming: the dark overlay affects only the display, never audio playback.
 const dimScreenButton = document.getElementById("dimScreenButton");
 const screenDimOverlay = document.getElementById("screenDimOverlay");
+let dimRestoreInProgress = false;
+
+function restoreDimmedScreen() {
+  if (screenDimOverlay.hidden) return;
+  screenDimOverlay.hidden = true;
+  dimRestoreInProgress = true;
+  // Block a same-touch click-through to the Sun button after the overlay disappears.
+  dimScreenButton.disabled = true;
+  window.setTimeout(() => {
+    dimScreenButton.disabled = false;
+    dimRestoreInProgress = false;
+  }, 450);
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
 dimScreenButton.addEventListener("click", () => {
+  if (dimRestoreInProgress || !screenDimOverlay.hidden) return;
   screenDimOverlay.hidden = false;
+  // Best-effort fullscreen: supported Android Chrome versions hide browser controls.
+  // Android system navigation controls and other OS overlays remain outside webpage control.
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  }
 });
+
 screenDimOverlay.addEventListener("pointerdown", event => {
   event.preventDefault();
-  screenDimOverlay.hidden = true;
+  event.stopPropagation();
+  restoreDimmedScreen();
+});
+screenDimOverlay.addEventListener("pointerup", event => {
+  event.preventDefault();
+  event.stopPropagation();
+});
+screenDimOverlay.addEventListener("click", event => {
+  event.preventDefault();
+  event.stopPropagation();
 });
 screenDimOverlay.addEventListener("keydown", event => {
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
-    screenDimOverlay.hidden = true;
+    restoreDimmedScreen();
   }
 });
 
