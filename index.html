@@ -348,16 +348,48 @@ async function getDeviceName() {
 
   let player = document.getElementById("player");
   let standbyPlayer = new Audio();
+  // Web Audio is used so ReplayGain can amplify quieter tracks as well as reduce louder ones.
+  // CORS is enabled before either audio element receives its first source URL.
+  player.crossOrigin = "anonymous";
+  standbyPlayer.crossOrigin = "anonymous";
   standbyPlayer.preload = "auto";
   const replayGainCache = new Map();
   const replayGainByPlayer = new WeakMap();
   const replayGainFileByPlayer = new WeakMap();
+  const playerGainNodes = new WeakMap();
+  let replayGainAudioContext = null;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      replayGainAudioContext = new AudioContextClass();
+      for (const audio of [player, standbyPlayer]) {
+        const sourceNode = replayGainAudioContext.createMediaElementSource(audio);
+        const gainNode = replayGainAudioContext.createGain();
+        sourceNode.connect(gainNode);
+        gainNode.connect(replayGainAudioContext.destination);
+        playerGainNodes.set(audio, gainNode);
+      }
+    }
+  } catch (error) {
+    console.warn("Web Audio ReplayGain is unavailable; using safe HTML audio volume:", error);
+    replayGainAudioContext = null;
+  }
   replayGainByPlayer.set(player, 1);
   replayGainByPlayer.set(standbyPlayer, 1);
 
   function setPlayerVolume(audio, baseVolume) {
     const multiplier = replayGainByPlayer.has(audio) ? replayGainByPlayer.get(audio) : 1;
-    audio.volume = Math.max(0, Math.min(1, baseVolume * multiplier));
+    const combinedGain = Math.max(0, baseVolume * multiplier);
+    const gainNode = playerGainNodes.get(audio);
+    if (gainNode) {
+      // Keep the HTMLMediaElement volume at unity; the GainNode handles master,
+      // ReplayGain and crossfade levels without the HTML volume's 0..1 ceiling.
+      audio.volume = 1;
+      gainNode.gain.value = combinedGain;
+    } else {
+      // Compatibility fallback for browsers without Web Audio.
+      audio.volume = Math.max(0, Math.min(1, combinedGain));
+    }
   }
 
   async function getReplayGain(fileId) {
@@ -387,11 +419,14 @@ async function getDeviceName() {
     const values = await getReplayGain(requestedId);
     // A player may have been reassigned while the metadata request was in flight.
     if (replayGainFileByPlayer.get(audio) !== requestedId) return;
-    // This trial uses the five tagged files, whose measured Track Gain values are all negative.
-    // Positive gains are capped at unity to prevent clipping or an unexpected volume increase.
-    const multiplier = values && Number.isFinite(values.trackGainDb)
-      ? Math.min(1, Math.pow(10, values.trackGainDb / 20))
+    // Apply positive and negative Track Gain. If Track Peak is available, limit
+    // amplification so the decoded sample peak does not exceed full scale.
+    let multiplier = values && Number.isFinite(values.trackGainDb)
+      ? Math.pow(10, values.trackGainDb / 20)
       : 1;
+    if (values && Number.isFinite(values.trackPeak) && values.trackPeak > 0) {
+      multiplier = Math.min(multiplier, 1 / values.trackPeak);
+    }
     replayGainByPlayer.set(audio, multiplier);
     if (audio === player) setPlayerVolume(audio, crossfadeState ? masterVolume * Math.cos(crossfadeState.progress * Math.PI / 2) : masterVolume);
     else if (crossfadeState && audio === crossfadeState.incoming) setPlayerVolume(audio, masterVolume * Math.sin(crossfadeState.progress * Math.PI / 2));
@@ -1355,6 +1390,9 @@ function playSong(song, targetPlayer = player, isCrossfade = false) {
   } else {
     targetPlayer.pause();
     setPlayerVolume(targetPlayer, 0);
+  }
+  if (replayGainAudioContext && replayGainAudioContext.state === "suspended") {
+    replayGainAudioContext.resume().catch(error => console.warn("Could not resume audio processing:", error));
   }
   const songUrl = `${API}/api/audio?id=${encodeURIComponent(song.id)}&access=${encodeURIComponent(accessToken || "")}`;
   if (!isCrossfade || targetPlayer.src !== songUrl) {
