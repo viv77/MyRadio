@@ -349,7 +349,56 @@ async function getDeviceName() {
   let player = document.getElementById("player");
   let standbyPlayer = new Audio();
   standbyPlayer.preload = "auto";
-  standbyPlayer.volume = 0;
+  const replayGainCache = new Map();
+  const replayGainByPlayer = new WeakMap();
+  const replayGainFileByPlayer = new WeakMap();
+  replayGainByPlayer.set(player, 1);
+  replayGainByPlayer.set(standbyPlayer, 1);
+
+  function setPlayerVolume(audio, baseVolume) {
+    const multiplier = replayGainByPlayer.has(audio) ? replayGainByPlayer.get(audio) : 1;
+    audio.volume = Math.max(0, Math.min(1, baseVolume * multiplier));
+  }
+
+  async function getReplayGain(fileId) {
+    const key = String(fileId);
+    if (replayGainCache.has(key)) return replayGainCache.get(key);
+    const request = (async () => {
+      try {
+        const url = `${API}/api/replaygain?id=${encodeURIComponent(key)}&access=${encodeURIComponent(accessToken || "")}`;
+        const response = await fetch(url, { method: "GET", cache: "no-store" });
+        if (!response.ok) throw new Error(`ReplayGain lookup failed: ${response.status}`);
+        const data = await response.json();
+        return data && data.replayGain ? data.replayGain : null;
+      } catch (error) {
+        console.warn("MyRadio ReplayGain unavailable; using original volume:", error);
+        return null;
+      }
+    })();
+    replayGainCache.set(key, request);
+    const result = await request;
+    replayGainCache.set(key, result);
+    return result;
+  }
+
+  async function preparePlayerReplayGain(audio, fileId) {
+    const requestedId = String(fileId);
+    replayGainFileByPlayer.set(audio, requestedId);
+    const values = await getReplayGain(requestedId);
+    // A player may have been reassigned while the metadata request was in flight.
+    if (replayGainFileByPlayer.get(audio) !== requestedId) return;
+    // This trial uses the five tagged files, whose measured Track Gain values are all negative.
+    // Positive gains are capped at unity to prevent clipping or an unexpected volume increase.
+    const multiplier = values && Number.isFinite(values.trackGainDb)
+      ? Math.min(1, Math.pow(10, values.trackGainDb / 20))
+      : 1;
+    replayGainByPlayer.set(audio, multiplier);
+    if (audio === player) setPlayerVolume(audio, crossfadeState ? masterVolume * Math.cos(crossfadeState.progress * Math.PI / 2) : masterVolume);
+    else if (crossfadeState && audio === crossfadeState.incoming) setPlayerVolume(audio, masterVolume * Math.sin(crossfadeState.progress * Math.PI / 2));
+    else setPlayerVolume(audio, 0);
+  }
+
+  setPlayerVolume(standbyPlayer, 0);
   let masterVolume = 0.8;
   let crossfadeEnabled = false;
   let crossfadeState = null;
@@ -524,7 +573,7 @@ const volumeControl = document.getElementById("volume");
 let savedVolume = null;
 try { savedVolume = localStorage.getItem("myradio_volume"); } catch (error) {}
 masterVolume = savedVolume === null ? 0.8 : Math.max(0, Math.min(1, Number(savedVolume)));
-player.volume = masterVolume;
+setPlayerVolume(player, masterVolume);
 volumeControl.value = String(masterVolume);
 
 function applyVolume() {
@@ -532,11 +581,11 @@ function applyVolume() {
   masterVolume = level;
   if (crossfadeState) {
     const angle = crossfadeState.progress * Math.PI / 2;
-    player.volume = masterVolume * Math.cos(angle);
-    standbyPlayer.volume = masterVolume * Math.sin(angle);
+    setPlayerVolume(player, masterVolume * Math.cos(angle));
+    setPlayerVolume(standbyPlayer, masterVolume * Math.sin(angle));
   } else {
-    player.volume = masterVolume;
-    standbyPlayer.volume = 0;
+    setPlayerVolume(player, masterVolume);
+    setPlayerVolume(standbyPlayer, 0);
   }
   player.muted = level === 0;
   volumeControl.style.setProperty("--volume-fill", `${level * 100}%`);
@@ -1277,12 +1326,13 @@ function preloadNextSong() {
   const nextSong = getNextSongCandidate();
   if (!nextSong || nextSong.id == null) return;
   const nextUrl = `${API}/api/audio?id=${encodeURIComponent(nextSong.id)}&access=${encodeURIComponent(accessToken || "")}`;
+  preparePlayerReplayGain(standbyPlayer, nextSong.id);
   if (standbyPlayer.src !== nextUrl) {
     standbyPlayer.pause();
     standbyPlayer.src = nextUrl;
     standbyPlayer.load();
   }
-  standbyPlayer.volume = 0;
+  setPlayerVolume(standbyPlayer, 0);
 }
 
 function playSong(song, targetPlayer = player, isCrossfade = false) {
@@ -1301,16 +1351,21 @@ function playSong(song, targetPlayer = player, isCrossfade = false) {
       });
     }
     targetPlayer.pause();
-    targetPlayer.volume = masterVolume;
+    setPlayerVolume(targetPlayer, masterVolume);
   } else {
     targetPlayer.pause();
-    targetPlayer.volume = 0;
+    setPlayerVolume(targetPlayer, 0);
   }
   const songUrl = `${API}/api/audio?id=${encodeURIComponent(song.id)}&access=${encodeURIComponent(accessToken || "")}`;
   if (!isCrossfade || targetPlayer.src !== songUrl) {
     targetPlayer.src = songUrl;
     targetPlayer.load();
   }
+  // Reset the reused audio element, then load this song's Track Gain independently.
+  replayGainByPlayer.set(targetPlayer, 1);
+  replayGainFileByPlayer.set(targetPlayer, String(song.id));
+  setPlayerVolume(targetPlayer, isCrossfade ? 0 : masterVolume);
+  preparePlayerReplayGain(targetPlayer, song.id);
   const playAttempt = targetPlayer.play();
   if (playAttempt && typeof playAttempt.then === "function") {
     playAttempt.then(() => {
@@ -1335,11 +1390,11 @@ function cancelCrossfade() {
   const outgoing = crossfadeState.outgoing;
   const incoming = crossfadeState.incoming;
   outgoing.pause();
-  outgoing.volume = 0;
+  setPlayerVolume(outgoing, 0);
   player = incoming;
   standbyPlayer = outgoing;
-  player.volume = masterVolume;
-  standbyPlayer.volume = 0;
+  setPlayerVolume(player, masterVolume);
+  setPlayerVolume(standbyPlayer, 0);
   crossfadeState = null;
   songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
   refreshFavouriteButton();
@@ -1381,17 +1436,17 @@ function updateCrossfade(now) {
   const progress = Math.min(1, elapsed / (CROSSFADE_SECONDS * 1000));
   crossfadeState.progress = progress;
   const angle = progress * Math.PI / 2;
-  crossfadeState.outgoing.volume = masterVolume * Math.cos(angle);
-  crossfadeState.incoming.volume = masterVolume * Math.sin(angle);
+  setPlayerVolume(crossfadeState.outgoing, masterVolume * Math.cos(angle));
+  setPlayerVolume(crossfadeState.incoming, masterVolume * Math.sin(angle));
   if (progress >= 1) {
     const oldPlayer = crossfadeState.outgoing;
     const newPlayer = crossfadeState.incoming;
     oldPlayer.pause();
-    oldPlayer.volume = 0;
+    setPlayerVolume(oldPlayer, 0);
     player = newPlayer;
     standbyPlayer = oldPlayer;
-    player.volume = masterVolume;
-    standbyPlayer.volume = 0;
+    setPlayerVolume(player, masterVolume);
+    setPlayerVolume(standbyPlayer, 0);
     crossfadeState = null;
     crossfadeFrame = 0;
     songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
@@ -1417,8 +1472,8 @@ function handlePlayerEnded(audio) {
     oldPlayer.pause();
     player = newPlayer;
     standbyPlayer = oldPlayer;
-    player.volume = masterVolume;
-    standbyPlayer.volume = 0;
+    setPlayerVolume(player, masterVolume);
+    setPlayerVolume(standbyPlayer, 0);
     crossfadeState = null;
     crossfadeFrame = 0;
     songTitle.textContent = currentSong ? currentSong.name.replace(/\.mp3$/i, "") : "";
