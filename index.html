@@ -20,7 +20,7 @@
     .mark-wrap #crossfadeButton.active { background:transparent; color:#172554; border-color:transparent; box-shadow:none; }
     .mark-wrap #crossfadeButton.active::before { background:#ffffff; border-color:#dce5ff; box-shadow:0 0 0 2px #ffffff22; }
     /* The two controls below MyRadio use equal outer and middle spacing. */
-    .below-title-actions { position:relative; width:100%; height:48px; margin:2px auto 0; }
+    .below-title-actions { position:relative; width:fit-content; height:48px; margin:2px auto 0; }
     .below-title-actions #volumeControlButton,
     .below-title-actions #dimScreenButton { position:absolute; top:0; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:50%; display:grid; place-items:center; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
     .below-title-actions #volumeControlButton { left:calc((100% - 88px)/3); background:transparent; color:#dce5ff; font-size:14px; line-height:1; font-weight:900; z-index:3; }
@@ -496,6 +496,8 @@ function alignSideControls() {
   const main = document.querySelector("main");
   const mark = document.querySelector(".mark");
   const brandRow = document.querySelector(".brand-row");
+  const brandTitle = document.querySelector(".brand-title h1");
+  const belowTitleActions = document.querySelector(".below-title-actions");
   const brandActions = document.querySelector(".brand-actions");
   const volumeControl = document.querySelector(".volume-control");
   const volumeSlider = document.getElementById("volume");
@@ -510,6 +512,12 @@ function alignSideControls() {
       !autoSkipButton || !exitButton) return;
 
   const mainRect = main.getBoundingClientRect();
+  if (brandTitle && belowTitleActions) {
+    // Match the controls row to the exact visible MyRadio title width.
+    // This makes left outer gap, middle gap, and right outer gap identical.
+    const titleWidth = brandTitle.getBoundingClientRect().width;
+    belowTitleActions.style.width = `${titleWidth}px`;
+  }
   const markRect = mark.getBoundingClientRect();
   const brandRect = brandRow.getBoundingClientRect();
   const exitRect = exitButton.getBoundingClientRect();
