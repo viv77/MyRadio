@@ -19,6 +19,18 @@
     .mark-wrap #crossfadeButton::before { content:""; position:absolute; inset:7px; border:1px solid #7180a2; border-radius:50%; background:#26324d; z-index:-1; }
     .mark-wrap #crossfadeButton.active { background:transparent; color:#172554; border-color:transparent; box-shadow:none; }
     .mark-wrap #crossfadeButton.active::before { background:#ffffff; border-color:#dce5ff; box-shadow:0 0 0 2px #ffffff22; }
+    /* The two controls below MyRadio use equal outer and middle spacing. */
+    .below-title-actions { position:relative; width:100%; height:48px; margin:2px auto 0; }
+    .below-title-actions #volumeControlButton,
+    .below-title-actions #dimScreenButton { position:absolute; top:0; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:50%; display:grid; place-items:center; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    .below-title-actions #volumeControlButton { left:calc((100% - 88px)/3); background:transparent; color:#dce5ff; font-size:14px; line-height:1; font-weight:900; z-index:3; }
+    .below-title-actions #volumeControlButton::before { content:""; position:absolute; inset:7px; border:1px solid #7180a2; border-radius:50%; background:#26324d; z-index:-1; }
+    .below-title-actions #volumeControlButton.active { background:transparent; color:#172554; border-color:transparent; box-shadow:none; }
+    .below-title-actions #volumeControlButton.active::before { background:#ffffff; border-color:#dce5ff; box-shadow:0 0 0 2px #ffffff22; }
+    .below-title-actions #dimScreenButton { right:calc((100% - 88px)/3); color:#ffffff; cursor:pointer; }
+    .below-title-actions #dimScreenButton svg { width:24px; height:24px; display:block; }
+    .below-title-actions #dimScreenButton:focus-visible,
+    .below-title-actions #volumeControlButton:focus-visible { outline:2px solid #a18bff; outline-offset:2px; }
     .brand-row { position:relative; display:flex; align-items:center; justify-content:center; width:100%; min-height:48px; }
     .brand-actions { position:absolute; left:calc((100% - 288px)/2 + 8px); top:0; width:82px; height:215px; z-index:5; pointer-events:none; }
     .brand-actions > button { pointer-events:auto; }
@@ -156,12 +168,15 @@
       </div>
       <div class="brand-title"><h1>MyRadio</h1></div>
     </div>
-    <button id="dimScreenButton" class="dim-screen-button" type="button" aria-label="Dim screen" title="Dim screen">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3.2" />
-        <path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M19.2 4.8l-2.1 2.1M6.9 17.1l-2.1 2.1" />
-      </svg>
-    </button>
+    <div class="below-title-actions">
+      <button id="dimScreenButton" class="dim-screen-button" type="button" aria-label="Dim screen" title="Dim screen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M19.2 4.8l-2.1 2.1M6.9 17.1l2.1 2.1" />
+        </svg>
+      </button>
+      <button id="volumeControlButton" class="header-action crossfade-action vc-action active" type="button" aria-label="Volume consistency ON" title="Volume consistency ON — ReplayGain enabled" aria-pressed="true">VC</button>
+    </div>
     <div id="autoSkipPopup" class="auto-skip-popup" role="dialog" aria-label="Choose Auto-Skip setting">
       <div class="auto-skip-options">
         <button class="auto-skip-option selected" type="button" data-value="full">F</button>
@@ -354,6 +369,8 @@ async function getDeviceName() {
   standbyPlayer.crossOrigin = "anonymous";
   standbyPlayer.preload = "auto";
   const replayGainCache = new Map();
+  let replayGainEnabled = true;
+  try { replayGainEnabled = localStorage.getItem("myradio_replaygain_enabled") !== "false"; } catch (error) {}
   const replayGainByPlayer = new WeakMap();
   const replayGainFileByPlayer = new WeakMap();
   const playerGainNodes = new WeakMap();
@@ -427,6 +444,7 @@ async function getDeviceName() {
     if (values && Number.isFinite(values.trackPeak) && values.trackPeak > 0) {
       multiplier = Math.min(multiplier, 1 / values.trackPeak);
     }
+    if (!replayGainEnabled) multiplier = 1;
     replayGainByPlayer.set(audio, multiplier);
     if (audio === player) setPlayerVolume(audio, crossfadeState ? masterVolume * Math.cos(crossfadeState.progress * Math.PI / 2) : masterVolume);
     else if (crossfadeState && audio === crossfadeState.incoming) setPlayerVolume(audio, masterVolume * Math.sin(crossfadeState.progress * Math.PI / 2));
@@ -629,6 +647,34 @@ function applyVolume() {
 applyVolume();
 volumeControl.addEventListener("input", applyVolume);
 volumeControl.addEventListener("change", applyVolume);
+
+const volumeControlButton = document.getElementById("volumeControlButton");
+function refreshVolumeControlButton() {
+  volumeControlButton.classList.toggle("active", replayGainEnabled);
+  volumeControlButton.setAttribute("aria-pressed", String(replayGainEnabled));
+  volumeControlButton.setAttribute("aria-label", `Volume consistency ${replayGainEnabled ? "ON" : "OFF"}`);
+  volumeControlButton.title = replayGainEnabled
+    ? "Volume consistency ON — ReplayGain enabled"
+    : "Volume consistency OFF — original song levels";
+}
+refreshVolumeControlButton();
+volumeControlButton.addEventListener("click", () => {
+  replayGainEnabled = !replayGainEnabled;
+  try { localStorage.setItem("myradio_replaygain_enabled", String(replayGainEnabled)); } catch (error) {}
+  if (!replayGainEnabled) {
+    // Bypass ReplayGain immediately while retaining master volume and crossfade.
+    replayGainByPlayer.set(player, 1);
+    replayGainByPlayer.set(standbyPlayer, 1);
+    applyVolume();
+  } else {
+    // Restore normalization for both the playing and preloaded tracks.
+    for (const audio of [player, standbyPlayer]) {
+      const fileId = replayGainFileByPlayer.get(audio);
+      if (fileId != null) preparePlayerReplayGain(audio, fileId);
+    }
+  }
+  refreshVolumeControlButton();
+});
 
 const crossfadeButton = document.getElementById("crossfadeButton");
 try { crossfadeEnabled = localStorage.getItem("myradio_crossfade_enabled") === "true"; } catch (error) {}
