@@ -133,7 +133,7 @@
     .settings-note { margin:12px 0 0; color:#aebbd8; font-size:.75rem; line-height:1.45; text-align:center; }
 
     /* Lightweight title search: stays above the MyRadio mark and never scrolls. */
-    .song-search { width:min(100%,360px); margin:0 auto 12px; position:relative; z-index:30; }
+    .song-search { width:min(100%,360px); height:50px; margin:0 auto 12px; position:relative; z-index:30; }
     .song-search-launch { width:38px; height:38px; margin:0 auto; border:1px solid #7180a2; border-radius:50%; background:#26324d; color:#e8edff; display:grid; place-items:center; cursor:pointer; }
     .song-search-launch svg,.song-search-submit svg { width:20px; height:20px; display:block; }
     .song-search-entry { display:none; align-items:center; gap:7px; width:100%; }
@@ -143,7 +143,8 @@
     .song-search-input:focus { border-color:#a18bff; box-shadow:0 0 0 2px #a18bff33; }
     .song-search-input::placeholder { color:#9aa8c8; }
     .song-search-submit { flex:0 0 42px; width:42px; height:42px; border:1px solid #dce5ff; border-radius:12px; background:#fff; color:#172554; display:grid; place-items:center; cursor:pointer; }
-    .song-search-results { display:none; margin-top:7px; border:1px solid #34415f; border-radius:12px; background:#10182a; text-align:left; overflow:hidden; }
+    /* Results float over the player instead of changing the panel height or moving side controls. */
+    .song-search-results { display:none; position:absolute; top:calc(100% - 2px); left:0; width:100%; margin:0; border:1px solid #34415f; border-radius:12px; background:#10182a; text-align:left; overflow:hidden; z-index:40; }
     .song-search-results.visible { display:block; }
     .song-search-result { display:block; width:100%; min-width:0; height:36px; padding:0 11px; border:0; border-bottom:1px solid #293650; background:transparent; color:#f5f7fb; text-align:left; font:500 14px system-ui,-apple-system,"Noto Sans Devanagari","Mangal",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
     .song-search-result:last-child { border-bottom:0; }
@@ -586,7 +587,15 @@ function alignSideControls() {
   shuffleButton.style.top = `${shuffleTop}px`;
 }
 
-window.addEventListener("resize", alignSideControls, { passive: true });
+// Mobile keyboards fire resize events. Ignore height-only changes so the volume
+// slider and side controls do not jump when the search keyboard opens/closes.
+let lastSideControlWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth !== lastSideControlWidth) {
+    lastSideControlWidth = window.innerWidth;
+    requestAnimationFrame(alignSideControls);
+  }
+}, { passive: true });
 window.addEventListener("orientationchange", () => requestAnimationFrame(alignSideControls), { passive: true });
 requestAnimationFrame(() => requestAnimationFrame(alignSideControls));
 
@@ -840,9 +849,6 @@ songSearchInput.addEventListener("keydown", event => {
     event.preventDefault();
     closeSongSearch();
   }
-});
-window.addEventListener("resize", () => {
-  if (songSearchResults.classList.contains("visible") && songSearchInput.value.trim()) runSongSearch();
 });
 
 
