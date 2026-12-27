@@ -784,19 +784,31 @@ const songSearchInput = document.getElementById("songSearchInput");
 const songSearchSubmit = document.getElementById("songSearchSubmit");
 const songSearchResults = document.getElementById("songSearchResults");
 
-function closeSongSearch() {
+let searchHistoryEntryOpen = false;
+
+function closeSongSearch(fromPopState = false) {
+  if (!songSearch.classList.contains("open")) return;
   songSearch.classList.remove("open");
   songSearchResults.classList.remove("visible");
   songSearchResults.replaceChildren();
   songSearchInput.value = "";
   songSearchInput.blur();
+  // Remove the temporary history entry when closing from the UI. When Android/
+  // Chrome Back caused the close, that entry has already been consumed.
+  if (!fromPopState && searchHistoryEntryOpen) {
+    searchHistoryEntryOpen = false;
+    history.back();
+  } else {
+    searchHistoryEntryOpen = false;
+  }
 }
 
 function getSongSearchResultLimit() {
-  // Fit a compact, non-scrolling result list into the available screen height.
+  // Fit a larger, non-scrolling result list into the available screen height.
+  // The cap is 20; shorter screens automatically show fewer rows.
   const rowHeight = window.matchMedia("(max-width: 420px)").matches ? 35 : 36;
-  const available = Math.max(rowHeight, Math.min(480, window.innerHeight - 430));
-  return Math.max(1, Math.min(14, Math.floor(available / rowHeight)));
+  const available = Math.max(rowHeight, Math.min(700, window.innerHeight - 260));
+  return Math.max(1, Math.min(20, Math.floor(available / rowHeight)));
 }
 
 function runSongSearch() {
@@ -837,7 +849,16 @@ function runSongSearch() {
 }
 
 songSearchLaunch.addEventListener("click", () => {
-  songSearch.classList.add("open");
+  if (!songSearch.classList.contains("open")) {
+    songSearch.classList.add("open");
+    // Make the first Back action leave search, not the radio page.
+    try {
+      history.pushState({ myRadioSearchOpen: true }, "", location.href);
+      searchHistoryEntryOpen = true;
+    } catch (_) {
+      searchHistoryEntryOpen = false;
+    }
+  }
   songSearchInput.focus();
 });
 songSearchSubmit.addEventListener("click", runSongSearch);
@@ -2089,7 +2110,13 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("popstate", () => {
   const backdrop = document.getElementById("settingsBackdrop");
-  if (backdrop && backdrop.classList.contains("open")) closeSettings(true);
+  if (backdrop && backdrop.classList.contains("open")) {
+    closeSettings(true);
+    return;
+  }
+  if (songSearch.classList.contains("open") && searchHistoryEntryOpen) {
+    closeSongSearch(true);
+  }
 });
 
 initFavouriteStorage().finally(() => {
