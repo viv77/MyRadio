@@ -1826,6 +1826,16 @@ updateButton.addEventListener("click", async () => {
 
 playPause.addEventListener("click", async () => {
   if (player.paused) {
+    // Browsers may suspend Web Audio after opening MyRadio from a desktop
+    // shortcut. Resume the ReplayGain processing graph directly from this
+    // user gesture before attempting playback.
+    if (replayGainAudioContext && replayGainAudioContext.state === "suspended") {
+      try {
+        await replayGainAudioContext.resume();
+      } catch (error) {
+        console.warn("Could not resume audio processing from Play:", error);
+      }
+    }
     if (!player.src || player.readyState === 0) {
       await startRadio();
     } else {
