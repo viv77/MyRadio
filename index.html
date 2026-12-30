@@ -286,17 +286,20 @@
 
   <audio id="player" preload="none"></audio>
 </main>
-<button id="screenDimOverlay" type="button" aria-label="Restore display" hidden></button>
+<button id="screenDimOverlay" type="button" aria-label="Double-tap to restore display" title="Double-tap to restore" hidden></button>
   
 <script>
 // Manual screen dimming: the dark overlay affects only the display, never audio playback.
 const dimScreenButton = document.getElementById("dimScreenButton");
 const screenDimOverlay = document.getElementById("screenDimOverlay");
 let dimRestoreInProgress = false;
+let dimFirstTapAt = 0;
+const DIM_DOUBLE_TAP_INTERVAL_MS = 450;
 
 function restoreDimmedScreen() {
   if (screenDimOverlay.hidden) return;
   screenDimOverlay.hidden = true;
+  dimFirstTapAt = 0;
   dimRestoreInProgress = true;
   // Block a same-touch click-through to the Sun button after the overlay disappears.
   dimScreenButton.disabled = true;
@@ -306,6 +309,16 @@ function restoreDimmedScreen() {
   }, 450);
   if (document.fullscreenElement && document.exitFullscreen) {
     document.exitFullscreen().catch(() => {});
+  }
+}
+
+function registerDimRestoreTap() {
+  const now = performance.now();
+  if (dimFirstTapAt && now - dimFirstTapAt <= DIM_DOUBLE_TAP_INTERVAL_MS) {
+    restoreDimmedScreen();
+  } else {
+    // The first tap is intentionally ignored; a second tap within 450 ms restores MyRadio.
+    dimFirstTapAt = now;
   }
 }
 
@@ -322,7 +335,7 @@ dimScreenButton.addEventListener("click", () => {
 screenDimOverlay.addEventListener("pointerdown", event => {
   event.preventDefault();
   event.stopPropagation();
-  restoreDimmedScreen();
+  registerDimRestoreTap();
 });
 screenDimOverlay.addEventListener("pointerup", event => {
   event.preventDefault();
@@ -335,7 +348,7 @@ screenDimOverlay.addEventListener("click", event => {
 screenDimOverlay.addEventListener("keydown", event => {
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
-    restoreDimmedScreen();
+    registerDimRestoreTap();
   }
 });
 
