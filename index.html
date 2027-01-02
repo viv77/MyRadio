@@ -98,7 +98,7 @@
     .tagline { margin:0 0 34px; color:var(--muted); font-size:1rem; line-height:1.7; }
     .wait { margin:0; color:#fff; font-size:1.08rem; font-weight:650; line-height:1.7; }
     .pulse { display:inline-block; width:8px; height:8px; margin-right:9px; border-radius:50%; background:#a18bff; vertical-align:middle; }
-    .volume-control { position:absolute; right:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
+    .volume-control { position:absolute; right:10px; top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
     .brightness-control { position:absolute; left:10px; top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
     main::after { content:""; position:absolute; inset:0; border-radius:inherit; background:#000; opacity:calc(1 - var(--myradio-brightness,1)); pointer-events:none; z-index:10; }
     #brightness { -webkit-appearance:none; appearance:none; writing-mode:vertical-lr; direction:rtl; width:24px; height:174px; margin:0; padding:0; cursor:pointer; background:transparent; touch-action:none; }
@@ -116,7 +116,7 @@
     #volume::-moz-range-thumb { width:24px; height:24px; border-radius:50%; background:#ffffff; border:2px solid #dce5ff; box-shadow:0 1px 5px #0008; }
     .volume-icon { width:24px; height:24px; color:#ffffff; display:block; }
     @media (max-width:420px) {
-      .volume-control { right:calc(50% - 129px); top:132px; height:210px; }
+      .volume-control { right:8px; top:132px; height:210px; }
       .brightness-control { left:8px; top:132px; height:210px; }
       #volume, #brightness { height:174px; }
       #volume::-webkit-slider-runnable-track, #brightness::-webkit-slider-runnable-track { height:174px; }
@@ -281,12 +281,6 @@
       style="width:54px;height:54px;flex-shrink:0;border:0;border-radius:50%;background:#dce5ff;color:#172554;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center">
       ⏭
     </button>
-
-    <button id="exitButton" type="button" aria-label="Exit"
-      style="position:relative;z-index:50;pointer-events:auto;width:54px;height:54px;flex-shrink:0;border:0;border-radius:50%;background:#dce5ff;color:#172554;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center">
-      ✕
-    </button>
-
   </div>
 </div>
   <div style="display:flex;align-items:center;gap:10px;margin-top:22px">
@@ -483,7 +477,7 @@ async function getDeviceName() {
   applyMyRadioBrightness(savedDisplayBrightness);
   brightnessSlider.addEventListener("input", () => applyMyRadioBrightness(brightnessSlider.value));
 
-  // Audio-reactive hanging waveform: six larger bars driven by time-domain audio.
+  // Audio-reactive waveform: each of the six bars follows its own frequency band.
   let logoAnalyser = null;
   let logoWaveData = null;
   let logoAnimationFrame = 0;
@@ -493,13 +487,13 @@ async function getDeviceName() {
     const gainNodeForLogo = playerGainNodes.get(player);
     if (replayGainAudioContext && gainNodeForLogo) {
       logoAnalyser = replayGainAudioContext.createAnalyser();
-      logoAnalyser.fftSize = 256;
-      logoAnalyser.smoothingTimeConstant = 0.42;
+      logoAnalyser.fftSize = 512;
+      logoAnalyser.smoothingTimeConstant = 0.18;
       // Keep the existing audio path intact: player gain -> analyser -> speakers.
       gainNodeForLogo.disconnect();
       gainNodeForLogo.connect(logoAnalyser);
       logoAnalyser.connect(replayGainAudioContext.destination);
-      logoWaveData = new Uint8Array(logoAnalyser.fftSize);
+      logoWaveData = new Uint8Array(logoAnalyser.frequencyBinCount);
     }
   } catch (error) {
     console.warn("MyRadio waveform analyser unavailable:", error);
@@ -507,10 +501,14 @@ async function getDeviceName() {
 
   const logoBarX = [7, 14, 21, 28, 35, 42];
   const logoIdleHeights = [8, 18, 30, 26, 18, 8];
+  const logoBandHeights = [8, 18, 30, 26, 18, 8];
+  const logoBandRanges = [
+    [1, 3], [3, 6], [6, 12], [12, 24], [24, 48], [48, 88]
+  ];
   function setLogoBars(heights) {
     if (!logoWavePath) return;
     const d = logoBarX.map((x, i) => {
-      const h = Math.max(5, Math.min(38, heights[i]));
+      const h = Math.max(5, Math.min(40, heights[i]));
       return `M${x} ${(24 - h / 2).toFixed(1)} V${(24 + h / 2).toFixed(1)}`;
     }).join(" ");
     logoWavePath.setAttribute("d", d);
@@ -519,6 +517,7 @@ async function getDeviceName() {
     if (logoAnimationFrame) cancelAnimationFrame(logoAnimationFrame);
     logoAnimationFrame = 0;
     logoLastDraw = 0;
+    for (let i = 0; i < logoBandHeights.length; i++) logoBandHeights[i] = logoIdleHeights[i];
     setLogoBars(logoIdleHeights);
   }
   function animateLogoWave(timestamp) {
@@ -526,20 +525,20 @@ async function getDeviceName() {
       stopLogoWave();
       return;
     }
-    // Limit SVG work to ~30 fps; audio sampling remains fresh and responsive.
-    if (!logoLastDraw || timestamp - logoLastDraw >= 30) {
+    if (!logoLastDraw || timestamp - logoLastDraw >= 24) {
       logoLastDraw = timestamp;
-      logoAnalyser.getByteTimeDomainData(logoWaveData);
-      const heights = logoBarX.map((_, bar) => {
-        const from = Math.floor(bar * logoWaveData.length / 6);
-        const to = Math.floor((bar + 1) * logoWaveData.length / 6);
-        let energy = 0;
-        for (let i = from; i < to; i++) {
-          const sample = (logoWaveData[i] - 128) / 128;
-          energy += sample * sample;
-        }
-        const rms = Math.sqrt(energy / Math.max(1, to - from));
-        return 7 + Math.min(1, rms * 3.8) * 30;
+      logoAnalyser.getByteFrequencyData(logoWaveData);
+      const heights = logoBandRanges.map(([start, end], band) => {
+        let total = 0;
+        const upper = Math.min(end, logoWaveData.length);
+        for (let i = start; i < upper; i++) total += logoWaveData[i];
+        const average = total / Math.max(1, upper - start);
+        // Nonlinear expansion makes quieter frequency changes visibly responsive.
+        const level = Math.pow(Math.max(0, average) / 180, 0.72);
+        const target = 5 + Math.min(1, level) * 35;
+        const rate = target > logoBandHeights[band] ? 0.62 : 0.34;
+        logoBandHeights[band] += (target - logoBandHeights[band]) * rate;
+        return logoBandHeights[band];
       });
       setLogoBars(heights);
     }
@@ -657,7 +656,7 @@ async function getDeviceName() {
   }
 
 
-// Keep the side controls aligned to the actual player geometry on both laptop and mobile.
+// Keep both vertical controls perfectly symmetrical and aligned to the transport row.
 function alignSideControls() {
   const main = document.querySelector("main");
   const mark = document.querySelector(".mark");
@@ -665,57 +664,68 @@ function alignSideControls() {
   const brandTitle = document.querySelector(".brand-title h1");
   const belowTitleActions = document.querySelector(".below-title-actions");
   const brandActions = document.querySelector(".brand-actions");
+  const brightnessControl = document.querySelector(".brightness-control");
   const volumeControl = document.querySelector(".volume-control");
+  const brightnessSlider = document.getElementById("brightness");
   const volumeSlider = document.getElementById("volume");
+  const brightnessIcon = document.querySelector(".brightness-icon");
   const volumeIcon = document.querySelector(".volume-icon");
   const updateButton = document.getElementById("updateButton");
   const updateCount = document.getElementById("updateCount");
   const shuffleButton = document.getElementById("shuffleButton");
   const autoSkipButton = document.getElementById("autoSkipButton");
-  const exitButton = document.getElementById("exitButton");
-  if (!main || !mark || !brandRow || !brandActions || !volumeControl ||
-      !volumeSlider || !volumeIcon || !updateButton || !updateCount || !shuffleButton ||
-      !autoSkipButton || !exitButton) return;
+  const previousButton = document.getElementById("previousButton");
+  const nextButton = document.getElementById("skipButton");
+
+  if (!main || !mark || !brandRow || !brandActions || !brightnessControl ||
+      !volumeControl || !brightnessSlider || !volumeSlider || !brightnessIcon ||
+      !volumeIcon || !updateButton || !updateCount || !shuffleButton ||
+      !autoSkipButton || !previousButton || !nextButton) return;
 
   const mainRect = main.getBoundingClientRect();
   if (brandTitle && belowTitleActions) {
-    // Match the controls row to the exact visible MyRadio title width.
-    // This makes left outer gap, middle gap, and right outer gap identical.
     const titleWidth = brandTitle.getBoundingClientRect().width;
     belowTitleActions.style.width = `${titleWidth}px`;
   }
+
   const markRect = mark.getBoundingClientRect();
   const brandRect = brandRow.getBoundingClientRect();
-  const exitRect = exitButton.getBoundingClientRect();
+  const previousRect = previousButton.getBoundingClientRect();
+  const nextRect = nextButton.getBoundingClientRect();
 
-  // Slider begins at the vertical midpoint of the MyRadio mark.
+  // Equal inset from both panel edges, with identical vertical geometry.
+  const sideInset = window.innerWidth <= 420 ? 8 : 10;
+  brightnessControl.style.left = `${sideInset}px`;
+  brightnessControl.style.right = "auto";
+  volumeControl.style.right = `${sideInset}px`;
+  volumeControl.style.left = "auto";
+
   const sliderTop = markRect.top + markRect.height / 2;
-  // Keep the volume icon safely above the Exit/Close button.
-  const iconBottom = exitRect.top - 12;
+  const transportBottom = Math.max(previousRect.bottom, nextRect.bottom);
   const iconHeight = 24;
   const gap = 9;
-  const sliderHeight = Math.max(90, iconBottom - sliderTop - iconHeight - gap);
+  const sliderHeight = Math.max(90, transportBottom - sliderTop - iconHeight - gap);
   const controlHeight = sliderHeight + gap + iconHeight;
 
-  volumeControl.style.top = `${sliderTop - mainRect.top}px`;
-  volumeControl.style.height = `${controlHeight}px`;
-  volumeSlider.style.height = `${sliderHeight}px`;
-  volumeSlider.style.flex = "0 0 auto";
-  volumeSlider.style.setProperty("--slider-track-height", `${sliderHeight}px`);
+  for (const control of [brightnessControl, volumeControl]) {
+    control.style.top = `${sliderTop - mainRect.top}px`;
+    control.style.height = `${controlHeight}px`;
+  }
+  for (const slider of [brightnessSlider, volumeSlider]) {
+    slider.style.height = `${sliderHeight}px`;
+    slider.style.flex = "0 0 auto";
+    slider.style.setProperty("--slider-track-height", `${sliderHeight}px`);
+  }
 
-  // Update top aligns with the slider's top.
+  // Update top aligns with the slider top; Timer bottom aligns with transport bottom.
   const updateTop = sliderTop - brandRect.top;
-  // Timer bottom aligns with the bottom of the volume slider,
-  // leaving the volume icon below it.
-  const sliderBottom = sliderTop + sliderHeight;
-  const timerTop = sliderBottom - autoSkipButton.offsetHeight - brandRect.top;
+  const timerTop = transportBottom - autoSkipButton.offsetHeight - brandRect.top;
   const buttonSize = updateButton.offsetHeight;
   updateButton.style.top = `${updateTop}px`;
-  // Keep the result count directly below Update, never over the Reshuffle button.
   updateCount.style.top = `${updateTop + buttonSize + 4}px`;
   autoSkipButton.style.top = `${timerTop}px`;
-  // Reshuffle centre is exactly halfway between Update and Timer centres.
-  const shuffleTop = ((updateTop + buttonSize / 2) + (timerTop + buttonSize / 2)) / 2 - shuffleButton.offsetHeight / 2;
+  const shuffleTop = ((updateTop + buttonSize / 2) +
+    (timerTop + buttonSize / 2)) / 2 - shuffleButton.offsetHeight / 2;
   shuffleButton.style.top = `${shuffleTop}px`;
 }
 
@@ -2187,25 +2197,6 @@ document.getElementById("skipButton").addEventListener("click", () => {
     playNext();
   }
 });
-
-document.getElementById("exitButton").addEventListener("click", (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-
-  // Stop audio and release the screen lock before leaving.
-  player.pause();
-  standbyPlayer.pause();
-  releaseMyRadioWakeLock();
-
-  // First ask Chrome to close the current window. If Chrome blocks that
-  // request, fall back to the previous page (for example, the page/app
-  // from which MyRadio was opened).
-  window.close();
-  window.setTimeout(() => {
-    window.history.back();
-  }, 300);
-});
-
 // Favourite and Settings controls.
 document.getElementById("favouriteButton").addEventListener("click", toggleCurrentFavourite);
 document.getElementById("settingsButton").addEventListener("click", openSettings);
