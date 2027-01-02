@@ -717,15 +717,21 @@ function alignSideControls() {
     slider.style.setProperty("--slider-track-height", `${sliderHeight}px`);
   }
 
-  // Update top aligns with the slider top; Timer bottom aligns with transport bottom.
-  const updateTop = sliderTop - brandRect.top;
-  const timerTop = transportBottom - autoSkipButton.offsetHeight - brandRect.top;
-  const buttonSize = updateButton.offsetHeight;
-  updateButton.style.top = `${updateTop}px`;
-  updateCount.style.top = `${updateTop + buttonSize + 4}px`;
+  // Leave Update exactly where it already is.
+  // Centre Timer on the Hindi tagline, then centre Re-Shuffle between Update and Timer.
+  const tagline = document.querySelector(".tagline");
+  const updateRect = updateButton.getBoundingClientRect();
+  const taglineRect = tagline ? tagline.getBoundingClientRect() : null;
+  const updateCenter = updateRect.top + updateRect.height / 2;
+  const timerCenter = taglineRect
+    ? taglineRect.top + taglineRect.height / 2
+    : updateCenter + 100;
+
+  const timerTop = timerCenter - brandRect.top - autoSkipButton.offsetHeight / 2;
   autoSkipButton.style.top = `${timerTop}px`;
-  const shuffleTop = ((updateTop + buttonSize / 2) +
-    (timerTop + buttonSize / 2)) / 2 - shuffleButton.offsetHeight / 2;
+
+  const shuffleCenter = (updateCenter + timerCenter) / 2;
+  const shuffleTop = shuffleCenter - brandRect.top - shuffleButton.offsetHeight / 2;
   shuffleButton.style.top = `${shuffleTop}px`;
 }
 
