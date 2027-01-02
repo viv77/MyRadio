@@ -164,6 +164,35 @@
     .song-search-result:active,.song-search-result:focus-visible { background:#34415f; outline:none; }
     .song-search-empty { padding:9px 11px; color:#c8d2f0; font-size:13px; }
     @media (max-width:420px) { .song-search { width:min(100%,330px); margin-bottom:10px; } .song-search-result { height:35px; font-size:13px; } }
+  
+    /* Horizontal breathing room: keep all existing vertical alignment untouched. */
+    .song-search,
+    .brand-title,
+    .below-title-actions,
+    .subtitle,
+    .tagline,
+    .song-title-row,
+    #songTitle {
+      transform: translateX(12px);
+    }
+    .brand-actions {
+      transform: translateX(12px);
+    }
+    @media (max-width:420px) {
+      .song-search,
+      .brand-title,
+      .below-title-actions,
+      .subtitle,
+      .tagline,
+      .song-title-row,
+      #songTitle {
+        transform: translateX(9px);
+      }
+      .brand-actions {
+        transform: translateX(9px);
+      }
+    }
+
   </style>
 </head>
 <body>
