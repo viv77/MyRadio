@@ -10,7 +10,11 @@
     * { box-sizing: border-box; }
     body { position:fixed; inset:0; width:100%; height:100svh; min-height:100svh; margin:0; display:grid; place-items:center; overflow:hidden; overscroll-behavior:none; padding:max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); font-family:system-ui,-apple-system,"Noto Sans Devanagari","Mangal",sans-serif; color:var(--text); background:radial-gradient(ellipse at top,#202a49 0%,var(--bg) 58%); }
     main { position:relative; width:min(100%,520px); max-height:calc(100svh - 16px); text-align:center; background:rgba(21,28,46,.92); border:1px solid #2b3650; border-radius:28px; padding:36px 28px 34px; box-shadow:0 24px 70px #0005; }
-    .mark { width:48px; height:48px; margin:0 auto 8px; display:grid; place-items:center; border-radius:24px; background:linear-gradient(135deg,#8b9cff,#b48bff); color:#10162a; }
+    .mark { width:48px; height:48px; margin:0 auto 8px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#21172f,#302044); border:1px solid #a77acb; color:#f0a6d7; box-shadow:0 0 12px #bd75c744, inset 0 0 8px #8e62bd33; overflow:hidden; }
+    .mark svg { width:42px; height:42px; display:block; }
+    .mark .wave-base { stroke:#c18ae8; opacity:.8; }
+    .mark .wave-line { stroke:#ff9bcf; filter:drop-shadow(0 0 2px #e58acb); stroke-linecap:round; stroke-width:2.2; }
+    .mark .wave-line.paused { opacity:.65; }
     .mark-wrap { position:relative; width:100%; height:48px; margin:0 auto 8px; }
     .mark-wrap .mark { margin:0 auto; }
     .mark-wrap #settingsButton { position:absolute; left:calc(50% + 36px); top:9px; }
@@ -97,6 +101,15 @@
     .wait { margin:0; color:#fff; font-size:1.08rem; font-weight:650; line-height:1.7; }
     .pulse { display:inline-block; width:8px; height:8px; margin-right:9px; border-radius:50%; background:#a18bff; vertical-align:middle; }
     .volume-control { position:absolute; right:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:2; }
+    .brightness-control { position:absolute; left:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
+    main::after { content:""; position:absolute; inset:0; border-radius:inherit; background:#000; opacity:calc(1 - var(--myradio-brightness,1)); pointer-events:none; z-index:10; }
+    #brightness { -webkit-appearance:none; appearance:none; writing-mode:vertical-lr; direction:rtl; width:24px; height:174px; margin:0; padding:0; cursor:pointer; background:transparent; touch-action:none; }
+    #brightness::-webkit-slider-runnable-track { width:9px; height:174px; border-radius:99px; background:linear-gradient(to top,#ffffff 0%,#ffffff var(--brightness-fill,100%),#8793ad var(--brightness-fill,100%),#8793ad 100%); border:1px solid #dce5ff; }
+    #brightness::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; margin-left:-8px; border-radius:50%; background:#ffffff; border:2px solid #dce5ff; box-shadow:0 1px 5px #0008; }
+    #brightness::-moz-range-track { width:9px; height:174px; border-radius:99px; background:#8793ad; border:1px solid #dce5ff; }
+    #brightness::-moz-range-progress { width:9px; border-radius:99px; background:#ffffff; }
+    #brightness::-moz-range-thumb { width:24px; height:24px; border-radius:50%; background:#ffffff; border:2px solid #dce5ff; box-shadow:0 1px 5px #0008; }
+    .brightness-icon { width:24px; height:24px; color:#dce5ff; display:block; }
     #volume { -webkit-appearance:none; appearance:none; writing-mode:vertical-lr; direction:rtl; width:24px; height:174px; margin:0; padding:0; cursor:pointer; background:transparent; touch-action:none; }
     #volume::-webkit-slider-runnable-track { width:9px; height:174px; border-radius:99px; background:linear-gradient(to top,#ffffff 0%,#ffffff var(--volume-fill,80%),#8793ad var(--volume-fill,80%),#8793ad 100%); border:1px solid #dce5ff; }
     #volume::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; margin-left:-8px; border-radius:50%; background:#ffffff; border:2px solid #dce5ff; box-shadow:0 1px 5px #0008; }
@@ -106,9 +119,10 @@
     .volume-icon { width:24px; height:24px; color:#ffffff; display:block; }
     @media (max-width:420px) {
       .volume-control { right:calc(50% - 129px); top:132px; height:210px; }
-      #volume { height:174px; }
-      #volume::-webkit-slider-runnable-track { height:174px; }
-      #volume::-moz-range-track { height:174px; }
+      .brightness-control { left:calc(50% - 129px); top:132px; height:210px; }
+      #volume, #brightness { height:174px; }
+      #volume::-webkit-slider-runnable-track, #brightness::-webkit-slider-runnable-track { height:174px; }
+      #volume::-moz-range-track, #brightness::-moz-range-track { height:174px; }
     }
     @media (max-width:420px) { main { padding:30px 20px; } .subtitle { font-size:1.15rem; } .play-mode-button { min-width:64px; height:29px; } }
     #settingsButton { width:30px; height:30px; flex:0 0 30px; border:1px solid #dce5ff; border-radius:50%; background:#ffffff; color:#172554; display:grid; place-items:center; cursor:pointer; font-size:16px; line-height:1; }
@@ -171,8 +185,9 @@
 
     <div class="mark-wrap">
       <div class="mark" aria-hidden="true">
-        <svg width="42" height="42" viewBox="0 0 48 48" fill="none">
-          <path d="M8 20v8M16 13v22M24 7v34M32 15v18M40 20v8" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        <svg id="radioWaveLogo" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle class="wave-base" cx="24" cy="24" r="21" stroke-width="1.2"/>
+          <path class="wave-line" d="M7 15 V22 M12 11 V29 M17 16 V34 M22 8 V39 M27 14 V33 M32 10 V29 M37 16 V25 M41 19 V23"/>
         </svg>
       </div>
       <button id="crossfadeButton" class="header-action crossfade-action" type="button" aria-label="Continuous playback OFF" title="Continuous playback OFF" aria-pressed="false">C</button>
@@ -233,6 +248,13 @@
     </div>
     <div class="subtitle">मेरे पसंदीदा गाने</div>
     <div class="tagline">संगीत का सच्चा आनंद</div>
+    <div class="brightness-control" aria-label="MyRadio display brightness">
+      <input id="brightness" type="range" min="0" max="30" step="1" value="30" aria-label="Display brightness">
+      <svg class="brightness-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>
+      </svg>
+    </div>
     <div class="volume-control" aria-label="Volume control">
       <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
       <svg class="volume-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -440,6 +462,73 @@ async function getDeviceName() {
   }
   replayGainByPlayer.set(player, 1);
   replayGainByPlayer.set(standbyPlayer, 1);
+
+  // Display brightness is an in-page visual control, not Android system brightness.
+  // The 0..30 scale is mapped to 0..100% page brightness.
+  const brightnessSlider = document.getElementById("brightness");
+  const brightnessFill = value => `${(Number(value) / 30) * 100}%`;
+  function applyMyRadioBrightness(value) {
+    const level = Math.max(0, Math.min(30, Number(value))) / 30;
+    document.documentElement.style.setProperty("--myradio-brightness", String(level));
+    document.querySelector("main").style.setProperty("--myradio-brightness", String(level));
+    brightnessSlider.style.setProperty("--brightness-fill", brightnessFill(value));
+    try { localStorage.setItem("myradio_display_brightness", String(value)); } catch (error) {}
+  }
+  let savedDisplayBrightness = 30;
+  try {
+    const saved = localStorage.getItem("myradio_display_brightness");
+    if (saved !== null && Number.isFinite(Number(saved))) savedDisplayBrightness = Math.max(0, Math.min(30, Number(saved)));
+  } catch (error) {}
+  brightnessSlider.value = String(savedDisplayBrightness);
+  applyMyRadioBrightness(savedDisplayBrightness);
+  brightnessSlider.addEventListener("input", () => applyMyRadioBrightness(brightnessSlider.value));
+
+  // Audio-reactive hanging waveform. It is still when playback is stopped/paused.
+  let logoAnalyser = null;
+  let logoWaveData = null;
+  let logoAnimationFrame = 0;
+  const logoWavePath = document.querySelector("#radioWaveLogo .wave-line");
+  try {
+    const gainNodeForLogo = playerGainNodes.get(player);
+    if (replayGainAudioContext && gainNodeForLogo) {
+      logoAnalyser = replayGainAudioContext.createAnalyser();
+      logoAnalyser.fftSize = 64;
+      // Route the existing player signal through the analyser without duplicating audio.
+      gainNodeForLogo.disconnect();
+      gainNodeForLogo.connect(logoAnalyser);
+      logoAnalyser.connect(replayGainAudioContext.destination);
+      logoWaveData = new Uint8Array(logoAnalyser.frequencyBinCount);
+    }
+  } catch (error) {
+    console.warn("MyRadio waveform analyser unavailable:", error);
+  }
+  function stopLogoWave() {
+    if (logoAnimationFrame) cancelAnimationFrame(logoAnimationFrame);
+    logoAnimationFrame = 0;
+    if (logoWavePath) logoWavePath.setAttribute("d", "M7 15 V22 M12 11 V29 M17 16 V34 M22 8 V39 M27 14 V33 M32 10 V29 M37 16 V25 M41 19 V23");
+  }
+  function animateLogoWave() {
+    if (!logoAnalyser || !logoWaveData || player.paused || player.ended) {
+      stopLogoWave();
+      return;
+    }
+    logoAnalyser.getByteFrequencyData(logoWaveData);
+    const xs = [7,12,17,22,27,32,37,41];
+    const base = [18.5,20,25,23.5,23.5,19.5,20.5,21];
+    const d = xs.map((x, i) => {
+      const amp = 2 + (logoWaveData[Math.min(i * 2, logoWaveData.length - 1)] / 255) * 13;
+      return `M${x} ${Math.max(4, base[i] - amp / 2).toFixed(1)} V${Math.min(44, base[i] + amp).toFixed(1)}`;
+    }).join(" ");
+    logoWavePath.setAttribute("d", d);
+    logoAnimationFrame = requestAnimationFrame(animateLogoWave);
+  }
+  function startLogoWave() {
+    if (!logoAnalyser || logoAnimationFrame) return;
+    logoAnimationFrame = requestAnimationFrame(animateLogoWave);
+  }
+  player.addEventListener("playing", startLogoWave);
+  player.addEventListener("pause", stopLogoWave);
+  player.addEventListener("ended", stopLogoWave);
 
   function setPlayerVolume(audio, baseVolume) {
     const multiplier = replayGainByPlayer.has(audio) ? replayGainByPlayer.get(audio) : 1;
@@ -2072,16 +2161,15 @@ document.getElementById("skipButton").addEventListener("click", () => {
 document.getElementById("exitButton").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
-  player.pause();
-  standbyPlayer.pause();
-  releaseMyRadioWakeLock();
 
-  // Restore the original behaviour: close if Chrome permits it;
-  // otherwise return to the previous page in this tab.
-  window.close();
-  window.setTimeout(() => {
+  // Return to the page/app that opened MyRadio whenever browser history exists.
+  // If there is no previous entry (for example, a desktop shortcut), ask Chrome
+  // to close the tab/window. Chrome may restrict script-initiated closing.
+  if (window.history.length > 1) {
     window.history.back();
-  }, 300);
+  } else {
+    window.close();
+  }
 });
 
 // Favourite and Settings controls.
