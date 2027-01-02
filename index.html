@@ -10,11 +10,9 @@
     * { box-sizing: border-box; }
     body { position:fixed; inset:0; width:100%; height:100svh; min-height:100svh; margin:0; display:grid; place-items:center; overflow:hidden; overscroll-behavior:none; padding:max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); font-family:system-ui,-apple-system,"Noto Sans Devanagari","Mangal",sans-serif; color:var(--text); background:radial-gradient(ellipse at top,#202a49 0%,var(--bg) 58%); }
     main { position:relative; width:min(100%,520px); max-height:calc(100svh - 16px); text-align:center; background:rgba(21,28,46,.92); border:1px solid #2b3650; border-radius:28px; padding:36px 28px 34px; box-shadow:0 24px 70px #0005; }
-    .mark { width:48px; height:48px; margin:0 auto 8px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#21172f,#302044); border:1px solid #a77acb; color:#f0a6d7; box-shadow:0 0 12px #bd75c744, inset 0 0 8px #8e62bd33; overflow:hidden; }
-    .mark svg { width:42px; height:42px; display:block; }
-    .mark .wave-base { stroke:#c18ae8; opacity:.8; }
-    .mark .wave-line { stroke:#ff9bcf; filter:drop-shadow(0 0 2px #e58acb); stroke-linecap:round; stroke-width:2.2; }
-    .mark .wave-line.paused { opacity:.65; }
+    .mark { width:52px; height:52px; margin:0 auto 8px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#21172f,#302044); border:0; color:#f0a6d7; box-shadow:none; overflow:visible; }
+    .mark svg { width:50px; height:50px; display:block; overflow:visible; }
+    .mark .wave-line { stroke:#ff9bcf; filter:drop-shadow(0 0 3px #e58acb) drop-shadow(0 0 5px #9c6bd1); stroke-linecap:round; stroke-width:3.1; }
     .mark-wrap { position:relative; width:100%; height:48px; margin:0 auto 8px; }
     .mark-wrap .mark { margin:0 auto; }
     .mark-wrap #settingsButton { position:absolute; left:calc(50% + 36px); top:9px; }
@@ -100,8 +98,8 @@
     .tagline { margin:0 0 34px; color:var(--muted); font-size:1rem; line-height:1.7; }
     .wait { margin:0; color:#fff; font-size:1.08rem; font-weight:650; line-height:1.7; }
     .pulse { display:inline-block; width:8px; height:8px; margin-right:9px; border-radius:50%; background:#a18bff; vertical-align:middle; }
-    .volume-control { position:absolute; right:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:2; }
-    .brightness-control { position:absolute; left:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
+    .volume-control { position:absolute; right:calc(50% - 129px); top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
+    .brightness-control { position:absolute; left:10px; top:137px; height:210px; width:28px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; z-index:12; }
     main::after { content:""; position:absolute; inset:0; border-radius:inherit; background:#000; opacity:calc(1 - var(--myradio-brightness,1)); pointer-events:none; z-index:10; }
     #brightness { -webkit-appearance:none; appearance:none; writing-mode:vertical-lr; direction:rtl; width:24px; height:174px; margin:0; padding:0; cursor:pointer; background:transparent; touch-action:none; }
     #brightness::-webkit-slider-runnable-track { width:9px; height:174px; border-radius:99px; background:linear-gradient(to top,#ffffff 0%,#ffffff var(--brightness-fill,100%),#8793ad var(--brightness-fill,100%),#8793ad 100%); border:1px solid #dce5ff; }
@@ -119,7 +117,7 @@
     .volume-icon { width:24px; height:24px; color:#ffffff; display:block; }
     @media (max-width:420px) {
       .volume-control { right:calc(50% - 129px); top:132px; height:210px; }
-      .brightness-control { left:calc(50% - 129px); top:132px; height:210px; }
+      .brightness-control { left:8px; top:132px; height:210px; }
       #volume, #brightness { height:174px; }
       #volume::-webkit-slider-runnable-track, #brightness::-webkit-slider-runnable-track { height:174px; }
       #volume::-moz-range-track, #brightness::-moz-range-track { height:174px; }
@@ -148,7 +146,8 @@
 
     /* Lightweight title search: stays above the MyRadio mark and never scrolls. */
     .song-search { width:min(100%,360px); height:50px; margin:0 auto 12px; position:relative; z-index:30; }
-    .song-search-launch { width:38px; height:38px; margin:0 auto; border:1px solid #7180a2; border-radius:50%; background:#26324d; color:#e8edff; display:grid; place-items:center; cursor:pointer; }
+    .song-search-launch { width:38px; height:38px; margin:0 auto; border:1px solid #7180a2; border-radius:50%; background:#26324d; color:#e8edff; display:grid; place-items:center; cursor:pointer; transition:opacity .12s; }
+    main.brightness-zero .song-search-launch { opacity:0; visibility:hidden; pointer-events:none; }
     .song-search-launch svg,.song-search-submit svg { width:20px; height:20px; display:block; }
     .song-search-entry { display:none; align-items:center; gap:7px; width:100%; }
     .song-search.open .song-search-launch { display:none; }
@@ -186,8 +185,7 @@
     <div class="mark-wrap">
       <div class="mark" aria-hidden="true">
         <svg id="radioWaveLogo" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <circle class="wave-base" cx="24" cy="24" r="21" stroke-width="1.2"/>
-          <path class="wave-line" d="M7 15 V22 M12 11 V29 M17 16 V34 M22 8 V39 M27 14 V33 M32 10 V29 M37 16 V25 M41 19 V23"/>
+          <path class="wave-line" d="M7 20 V28 M14 13 V35 M21 7 V41 M28 11 V37 M35 15 V33 M42 20 V28"/>
         </svg>
       </div>
       <button id="crossfadeButton" class="header-action crossfade-action" type="button" aria-label="Continuous playback OFF" title="Continuous playback OFF" aria-pressed="false">C</button>
@@ -251,8 +249,8 @@
     <div class="brightness-control" aria-label="MyRadio display brightness">
       <input id="brightness" type="range" min="0" max="30" step="1" value="30" aria-label="Display brightness">
       <svg class="brightness-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="4"/>
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/>
       </svg>
     </div>
     <div class="volume-control" aria-label="Volume control">
@@ -470,7 +468,9 @@ async function getDeviceName() {
   function applyMyRadioBrightness(value) {
     const level = Math.max(0, Math.min(30, Number(value))) / 30;
     document.documentElement.style.setProperty("--myradio-brightness", String(level));
-    document.querySelector("main").style.setProperty("--myradio-brightness", String(level));
+    const mainPanel = document.querySelector("main");
+    mainPanel.style.setProperty("--myradio-brightness", String(level));
+    mainPanel.classList.toggle("brightness-zero", Number(value) === 0);
     brightnessSlider.style.setProperty("--brightness-fill", brightnessFill(value));
     try { localStorage.setItem("myradio_display_brightness", String(value)); } catch (error) {}
   }
@@ -483,52 +483,82 @@ async function getDeviceName() {
   applyMyRadioBrightness(savedDisplayBrightness);
   brightnessSlider.addEventListener("input", () => applyMyRadioBrightness(brightnessSlider.value));
 
-  // Audio-reactive hanging waveform. It is still when playback is stopped/paused.
+  // Audio-reactive hanging waveform: six larger bars driven by time-domain audio.
   let logoAnalyser = null;
   let logoWaveData = null;
   let logoAnimationFrame = 0;
+  let logoLastDraw = 0;
   const logoWavePath = document.querySelector("#radioWaveLogo .wave-line");
   try {
     const gainNodeForLogo = playerGainNodes.get(player);
     if (replayGainAudioContext && gainNodeForLogo) {
       logoAnalyser = replayGainAudioContext.createAnalyser();
-      logoAnalyser.fftSize = 64;
-      // Route the existing player signal through the analyser without duplicating audio.
+      logoAnalyser.fftSize = 256;
+      logoAnalyser.smoothingTimeConstant = 0.42;
+      // Keep the existing audio path intact: player gain -> analyser -> speakers.
       gainNodeForLogo.disconnect();
       gainNodeForLogo.connect(logoAnalyser);
       logoAnalyser.connect(replayGainAudioContext.destination);
-      logoWaveData = new Uint8Array(logoAnalyser.frequencyBinCount);
+      logoWaveData = new Uint8Array(logoAnalyser.fftSize);
     }
   } catch (error) {
     console.warn("MyRadio waveform analyser unavailable:", error);
   }
+
+  const logoBarX = [7, 14, 21, 28, 35, 42];
+  const logoIdleHeights = [8, 18, 30, 26, 18, 8];
+  function setLogoBars(heights) {
+    if (!logoWavePath) return;
+    const d = logoBarX.map((x, i) => {
+      const h = Math.max(5, Math.min(38, heights[i]));
+      return `M${x} ${(24 - h / 2).toFixed(1)} V${(24 + h / 2).toFixed(1)}`;
+    }).join(" ");
+    logoWavePath.setAttribute("d", d);
+  }
   function stopLogoWave() {
     if (logoAnimationFrame) cancelAnimationFrame(logoAnimationFrame);
     logoAnimationFrame = 0;
-    if (logoWavePath) logoWavePath.setAttribute("d", "M7 15 V22 M12 11 V29 M17 16 V34 M22 8 V39 M27 14 V33 M32 10 V29 M37 16 V25 M41 19 V23");
+    logoLastDraw = 0;
+    setLogoBars(logoIdleHeights);
   }
-  function animateLogoWave() {
+  function animateLogoWave(timestamp) {
     if (!logoAnalyser || !logoWaveData || player.paused || player.ended) {
       stopLogoWave();
       return;
     }
-    logoAnalyser.getByteFrequencyData(logoWaveData);
-    const xs = [7,12,17,22,27,32,37,41];
-    const base = [18.5,20,25,23.5,23.5,19.5,20.5,21];
-    const d = xs.map((x, i) => {
-      const amp = 2 + (logoWaveData[Math.min(i * 2, logoWaveData.length - 1)] / 255) * 13;
-      return `M${x} ${Math.max(4, base[i] - amp / 2).toFixed(1)} V${Math.min(44, base[i] + amp).toFixed(1)}`;
-    }).join(" ");
-    logoWavePath.setAttribute("d", d);
+    // Limit SVG work to ~30 fps; audio sampling remains fresh and responsive.
+    if (!logoLastDraw || timestamp - logoLastDraw >= 30) {
+      logoLastDraw = timestamp;
+      logoAnalyser.getByteTimeDomainData(logoWaveData);
+      const heights = logoBarX.map((_, bar) => {
+        const from = Math.floor(bar * logoWaveData.length / 6);
+        const to = Math.floor((bar + 1) * logoWaveData.length / 6);
+        let energy = 0;
+        for (let i = from; i < to; i++) {
+          const sample = (logoWaveData[i] - 128) / 128;
+          energy += sample * sample;
+        }
+        const rms = Math.sqrt(energy / Math.max(1, to - from));
+        return 7 + Math.min(1, rms * 3.8) * 30;
+      });
+      setLogoBars(heights);
+    }
     logoAnimationFrame = requestAnimationFrame(animateLogoWave);
   }
-  function startLogoWave() {
+  async function startLogoWave() {
     if (!logoAnalyser || logoAnimationFrame) return;
+    try {
+      if (replayGainAudioContext && replayGainAudioContext.state === "suspended") {
+        await replayGainAudioContext.resume();
+      }
+    } catch (error) {}
+    if (player.paused || player.ended) return;
     logoAnimationFrame = requestAnimationFrame(animateLogoWave);
   }
   player.addEventListener("playing", startLogoWave);
   player.addEventListener("pause", stopLogoWave);
   player.addEventListener("ended", stopLogoWave);
+  player.addEventListener("emptied", stopLogoWave);
 
   function setPlayerVolume(audio, baseVolume) {
     const multiplier = replayGainByPlayer.has(audio) ? replayGainByPlayer.get(audio) : 1;
@@ -2162,14 +2192,18 @@ document.getElementById("exitButton").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
 
-  // Return to the page/app that opened MyRadio whenever browser history exists.
-  // If there is no previous entry (for example, a desktop shortcut), ask Chrome
-  // to close the tab/window. Chrome may restrict script-initiated closing.
-  if (window.history.length > 1) {
+  // Stop audio and release the screen lock before leaving.
+  player.pause();
+  standbyPlayer.pause();
+  releaseMyRadioWakeLock();
+
+  // First ask Chrome to close the current window. If Chrome blocks that
+  // request, fall back to the previous page (for example, the page/app
+  // from which MyRadio was opened).
+  window.close();
+  window.setTimeout(() => {
     window.history.back();
-  } else {
-    window.close();
-  }
+  }, 300);
 });
 
 // Favourite and Settings controls.
